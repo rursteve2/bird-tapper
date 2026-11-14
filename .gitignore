@@ -1,0 +1,6 @@
+__pycache__/
+*.log
+counts.json
+near_misses/
+hat_birds/
+*.lnk
