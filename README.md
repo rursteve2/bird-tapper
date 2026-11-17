@@ -6,7 +6,9 @@ Watches a game running in BlueStacks and taps the golden birds when they appear:
 - **Top-hat birds:** tap, then close the reward popup. Default limit 10 a day.
 - **Wizard birds:** tap, then close the reward popup. Default limit 5 a day.
 
-Once both hat limits are reached for the day, it turns itself off.
+It turns itself off once both hat limits are reached for the day, or after 20 minutes
+with no hat birds at all. The game stops sending them once you've hit its daily limits,
+so this also covers hat birds you tapped yourself, which the script can't count.
 
 Taps are sent to BlueStacks through ADB (Android Debug Bridge), so **your mouse is never
 moved** and BlueStacks can sit behind other windows. Scan timing, reaction delay, tap
@@ -155,10 +157,12 @@ These work with both `bird_tapper.py` and `bird_tapper_tray.pyw`:
 |---|---|---|
 | `--tophat N` | `10` | Top-hat birds to tap per day |
 | `--wizard N` | `5` | Wizard birds to tap per day |
+| `--idle-stop N` | `20` | Stop after N minutes with no hat bird seen (`0` = never). Hat birds normally turn up every 1–6 minutes until the day's limits are hit. Paused time doesn't count. |
 | `--hours 9-23` | always | Only run between these hours (`22-6` wraps past midnight) |
 | `--interval 4-9` | `4-9` | Random seconds between scans |
 | `--reaction 0.4-2.5` | `0.4-2.5` | Random delay before tapping a bird it found |
 | `--threshold 0.77` | `0.77` | How closely something must match a bird to be tapped (0 to 1) |
+| `--popup-delay 1.2-2.5` | `1.2-2.5` | Random seconds to wait before closing a hat bird's popup |
 | `--dry-run` | off | Detect and log, but never tap |
 | `--once` | off | Scan once and exit |
 | `--serial ID` | first device | Which BlueStacks instance to use, if several are running |
@@ -209,8 +213,9 @@ Open the matching screenshot in `hat_birds/` to see what it saw. The counts can 
 by editing `counts.json` in Notepad while the script is stopped.
 
 **The tray app stopped by itself**
-It stops when the daily limits are reached, or on an error such as BlueStacks closing.
-The last lines of `bird_tapper.log` say why.
+It stops when the daily limits are reached, after 20 minutes without a hat bird
+(`--idle-stop`), or on an error such as BlueStacks closing. The last lines of
+`bird_tapper.log` say why. If it stops too early, raise the timer, e.g. `--idle-stop 30`.
 
 **Extra bird icons in the tray**
 Those are left behind when the script is force-closed (e.g. from Task Manager) and can't

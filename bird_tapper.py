@@ -275,6 +275,8 @@ def build_parser():
     p.add_argument("--popup-delay", default="1.2-2.5", help="random seconds to wait before closing a hat-bird popup")
     p.add_argument("--tophat", type=int, default=10, help="top-hat birds to tap today before stopping (default 10)")
     p.add_argument("--wizard", type=int, default=5, help="wizard-hat birds to tap today before stopping (default 5)")
+    p.add_argument("--idle-stop", type=float, default=20,
+                   help="stop after this many minutes without a hat bird, e.g. after tapping some by hand (default 20, 0 = never)")
     p.add_argument("--serial", help="ADB device serial (default: first connected device)")
     p.add_argument("--once", action="store_true", help="scan once and exit")
     p.add_argument("--dry-run", action="store_true", help="detect but don't tap")
@@ -297,6 +299,9 @@ def run(args, stop=None, paused=None, on_event=None):
     limits = {"tophat": args.tophat, "wizard": args.wizard}
     counts = load_counts()
     adb_failures = 0
+    # The game stops sending hat birds once its daily limits are hit, so a long gap means
+    # they're done even if some were tapped by hand and never counted here.
+    last_hat = time.monotonic()
 
     while not stop.is_set():
         if counts["date"] != time.strftime("%Y-%m-%d"):
@@ -307,7 +312,12 @@ def run(args, stop=None, paused=None, on_event=None):
             log(f"Daily hat-bird limits reached ({progress}). Stopping.")
             emit("done", counts=counts, limits=limits)
             break
+        if args.idle_stop and time.monotonic() - last_hat >= args.idle_stop * 60:
+            log(f"No hat birds for {args.idle_stop:g} minutes; assuming today's are all collected. Stopping.")
+            emit("idle", counts=counts, limits=limits)
+            break
         if paused.is_set() or not in_active_hours(hours):
+            last_hat = time.monotonic()  # only count time spent actually watching
             stop.wait(5 if paused.is_set() else 60)
             continue
         try:
@@ -318,6 +328,8 @@ def run(args, stop=None, paused=None, on_event=None):
             adb_failures = 0
             score, pos, variant = find_bird(screen, templates)
             if score >= args.threshold:
+                if variant != "gold":
+                    last_hat = time.monotonic()
                 log(f"{variant} bird at {pos} (score {score:.2f})" + (" [dry run]" if args.dry_run else ""))
                 if not args.dry_run and not stop.wait(random.uniform(*reaction)):
                     # Re-locate after the pause in case the bird moved or left.

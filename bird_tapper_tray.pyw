@@ -63,6 +63,8 @@ def main():
             icon.notify(f"{NAMES[variant]} bird tapped ({counts[variant]}/{limits[variant]})", "Bird Tapper")
         elif kind == "done":
             icon.notify(f"Daily limits reached, stopping.\n{progress_text(counts, limits)}", "Bird Tapper")
+        elif kind == "idle":
+            icon.notify(f"No hat birds for a while; today's look done. Stopping.\n{progress_text(counts, limits)}", "Bird Tapper")
         elif kind == "disconnected":
             icon.notify("Lost connection to BlueStacks; retrying.", "Bird Tapper")
         elif kind == "reconnected":
