@@ -154,21 +154,35 @@ def find_close_button(screen, close_tmpl):
     return loc[0] + w // 2, loc[1] + h // 2
 
 
-def close_popup(device, close_tmpl, stop, delay, away):
-    """After a hat bird: tap the reward popup's X, re-checking until it's gone."""
-    for attempt in range(3):
-        stop.wait(random.uniform(*delay))
+def close_popup(device, close_tmpl, stop, delay):
+    """After tapping a hat bird: wait for its reward popup and close it.
+
+    Returns False if no popup ever appeared, meaning the tap didn't register
+    (e.g. the screen was mid-transition to the next floor)."""
+    stop.wait(random.uniform(*delay))
+    button = None
+    for _ in range(3):  # the popup can be slow to appear while the game is busy
+        button = find_close_button(device.screenshot(), close_tmpl)
+        if button or stop.wait(1.0):
+            break
+    if button is None:
+        return False
+    for _ in range(3):
+        device.tap(*button, jitter=8)
+        stop.wait(1.0)
         button = find_close_button(device.screenshot(), close_tmpl)
         if button is None:
-            if attempt == 0:
-                # X not found (popup looks different?); fall back to tapping outside it.
-                log("popup X not found; tapping outside instead")
-                device.tap(*away, jitter=15)
-            else:
-                log("popup closed")
-            return
-        device.tap(*button, jitter=8)
+            log("popup closed")
+            return True
     log("popup still open after 3 taps on its X")
+    return True
+
+
+def bird_collected(device, templates, threshold, pos, stop):
+    """After tapping a gold bird: True once no bird is left where it was."""
+    stop.wait(random.uniform(1.0, 1.5))
+    score, new_pos, _ = find_bird(device.screenshot(), templates)
+    return score < threshold or np.hypot(new_pos[0] - pos[0], new_pos[1] - pos[1]) > 60
 
 
 def load_templates():
@@ -258,8 +272,7 @@ def build_parser():
     p.add_argument("--reaction", default="0.4-2.5", help="random delay before tapping a found bird (default 0.4-2.5)")
     p.add_argument("--hours", help="only run between these hours, e.g. 9-23 or 22-6 (default: always)")
     p.add_argument("--threshold", type=float, default=0.77, help="match score needed to tap (0-1, default 0.77)")
-    p.add_argument("--away", default="450,560", help="x,y outside the popup, tapped if its X can't be found (default 450,560)")
-    p.add_argument("--away-delay", default="1.2-2.5", help="random seconds to wait before closing the hat-bird popup")
+    p.add_argument("--popup-delay", default="1.2-2.5", help="random seconds to wait before closing a hat-bird popup")
     p.add_argument("--tophat", type=int, default=10, help="top-hat birds to tap today before stopping (default 10)")
     p.add_argument("--wizard", type=int, default=5, help="wizard-hat birds to tap today before stopping (default 5)")
     p.add_argument("--serial", help="ADB device serial (default: first connected device)")
@@ -275,8 +288,7 @@ def run(args, stop=None, paused=None, on_event=None):
     paused = paused or threading.Event()
     emit = on_event or (lambda kind, **info: None)
 
-    away = tuple(int(v) for v in args.away.split(","))
-    interval, reaction, away_delay = (parse_range(v) for v in (args.interval, args.reaction, args.away_delay))
+    interval, reaction, popup_delay = (parse_range(v) for v in (args.interval, args.reaction, args.popup_delay))
     hours = parse_range(args.hours, int) if args.hours else None
     device = Device(find_adb(), args.serial)
     templates = load_templates()
@@ -317,13 +329,19 @@ def run(args, stop=None, paused=None, on_event=None):
                             os.makedirs(HAT_DIR, exist_ok=True)
                             cv2.imwrite(os.path.join(HAT_DIR, f"{time.strftime('%Y%m%d-%H%M%S')}_{variant}.png"), screen)
                         device.tap(*pos, jitter=6)
+                        # Only count taps that visibly worked: hat birds open a reward
+                        # popup, gold birds disappear. Otherwise the next scan retries.
                         if variant != "gold":
-                            # Hat birds open a reward popup; close it.
-                            close_popup(device, close_tmpl, stop, away_delay, away)
-                        counts[variant] = counts.get(variant, 0) + 1
-                        save_counts(counts)
-                        log(f"tapped {variant}" + (f" ({counts[variant]}/{limits[variant]})" if variant in limits else ""))
-                        emit("tap", variant=variant, counts=counts, limits=limits)
+                            registered = close_popup(device, close_tmpl, stop, popup_delay)
+                        else:
+                            registered = bird_collected(device, templates, args.threshold, pos, stop)
+                        if registered:
+                            counts[variant] = counts.get(variant, 0) + 1
+                            save_counts(counts)
+                            log(f"tapped {variant}" + (f" ({counts[variant]}/{limits[variant]})" if variant in limits else ""))
+                            emit("tap", variant=variant, counts=counts, limits=limits)
+                        else:
+                            log(f"{variant} tap didn't register (screen busy?); not counted")
                     else:
                         log("bird gone before tap")
             elif score >= 0.72:

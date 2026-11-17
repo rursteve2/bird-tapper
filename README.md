@@ -235,3 +235,7 @@ but no tool can guarantee a game won't notice automated play. Use it at your own
    never tapped.
 6. After a hat bird it looks for the popup's red X (`ui/close_button.png`), taps it, and
    checks again until the popup is gone.
+7. A bird is only counted once the tap is confirmed: a hat bird's popup appeared, or a
+   gold bird disappeared. If the screen was busy (moving to the next floor, a boss fight
+   starting) the log says `tap didn't register (screen busy?); not counted`, and the next
+   scan tries again if the bird is still there.
