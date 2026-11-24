@@ -238,9 +238,13 @@ but no tool can guarantee a game won't notice automated play. Use it at your own
    near-black means top hat, nothing means gold.
 5. The coin bar, menu buttons and icon columns are ignored, so gold UI like the trophy is
    never tapped.
-6. After a hat bird it looks for the popup's red X (`ui/close_button.png`), taps it, and
-   checks again until the popup is gone.
+6. It never taps a bird while any popup or menu with a red X (`ui/close_button.png`) is
+   open, such as one you opened yourself. The log says `a popup is open; not tapping
+   until it's closed`. So the only X it ever taps is one that appeared right after it
+   tapped a hat bird: that bird's reward popup. It keeps tapping that X for a few seconds
+   until the popup is gone.
 7. A bird is only counted once the tap is confirmed: a hat bird's popup appeared, or a
    gold bird disappeared. If the screen was busy (moving to the next floor, a boss fight
-   starting) the log says `tap didn't register (screen busy?); not counted`, and the next
-   scan tries again if the bird is still there.
+   starting), a hat bird is re-tapped up to 3 times. If it still doesn't work, the log
+   says `tap didn't register (screen busy?); not counted`, and the next scan tries again
+   if the bird is still there.
