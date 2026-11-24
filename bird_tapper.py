@@ -316,6 +316,7 @@ def run(args, stop=None, paused=None, on_event=None):
     # The game stops sending hat birds once its daily limits are hit, so a long gap means
     # they're done even if some were tapped by hand and never counted here.
     last_hat = time.monotonic()
+    last_miss = None
 
     while not stop.is_set():
         if counts["date"] != time.strftime("%Y-%m-%d"):
@@ -377,9 +378,12 @@ def run(args, stop=None, paused=None, on_event=None):
                         log("bird gone before tap")
             elif score >= 0.72:
                 # Close but not sure: keep the screenshot so the threshold/templates can be tuned.
-                os.makedirs(MISS_DIR, exist_ok=True)
-                cv2.imwrite(os.path.join(MISS_DIR, f"{time.strftime('%Y%m%d-%H%M%S')}_{score:.2f}.png"), screen)
-                log(f"near miss at {pos} (score {score:.2f}) - saved to near_misses/")
+                # Skip repeats of the same spot (e.g. a menu icon while a menu stays open).
+                if last_miss is None or np.hypot(pos[0] - last_miss[0], pos[1] - last_miss[1]) > 20:
+                    os.makedirs(MISS_DIR, exist_ok=True)
+                    cv2.imwrite(os.path.join(MISS_DIR, f"{time.strftime('%Y%m%d-%H%M%S')}_{score:.2f}.png"), screen)
+                    log(f"near miss at {pos} (score {score:.2f}) - saved to near_misses/")
+                last_miss = pos
             elif args.once:
                 log(f"no bird (best score {score:.2f})")
         except (RuntimeError, subprocess.TimeoutExpired) as e:
