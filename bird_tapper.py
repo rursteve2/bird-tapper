@@ -54,13 +54,33 @@ def find_adb():
 
 
 class Device:
-    def __init__(self, adb, serial):
+    def __init__(self, adb, serial, wait=300):
+        """Connect, waiting up to `wait` seconds for BlueStacks to start and finish booting."""
         self.adb = adb
-        self.serial = serial or self._first_device()
-        # BlueStacks still allows screenshots with ADB switched off, but blocks taps.
-        if self._run("shell", "echo", "ok").stdout.strip() != b"ok":
-            sys.exit("BlueStacks is blocking ADB commands (taps won't work). "
-                     "In BlueStacks: Settings > Advanced > turn on Android Debug Bridge (ADB).")
+        deadline = time.monotonic() + wait
+        waiting = False
+        while True:
+            self.serial = serial or self._first_device()
+            if self.serial and self._booted():
+                return
+            if time.monotonic() >= deadline:
+                if not self.serial:
+                    sys.exit("BlueStacks not found over ADB. Is BlueStacks running, with "
+                             "Settings > Advanced > Android Debug Bridge (ADB) turned on?")
+                # BlueStacks still allows screenshots with ADB switched off, but blocks taps.
+                sys.exit("BlueStacks is running but not accepting ADB commands (taps won't work). "
+                         "Check Settings > Advanced > Android Debug Bridge (ADB) is on, then restart BlueStacks.")
+            if not waiting:
+                log("Waiting for BlueStacks to start...")
+                waiting = True
+            time.sleep(5)
+
+    def _booted(self):
+        """True once Android inside BlueStacks has finished starting and accepts commands."""
+        try:
+            return self._run("shell", "getprop", "sys.boot_completed").stdout.strip() == b"1"
+        except subprocess.TimeoutExpired:
+            return False
 
     def _run(self, *args, serial=True):
         cmd = [self.adb] + (["-s", self.serial] if serial else []) + list(args)
@@ -69,14 +89,17 @@ class Device:
         return subprocess.run(cmd, capture_output=True, timeout=20, creationflags=flags)
 
     def _first_device(self):
-        out = self._run("devices", serial=False).stdout.decode(errors="ignore")
+        try:
+            out = self._run("devices", serial=False).stdout.decode(errors="ignore")
+        except subprocess.TimeoutExpired:
+            return None
         devices = [l.split()[0] for l in out.splitlines()[1:] if l.strip().endswith("device")]
-        if not devices:
-            sys.exit("No ADB device found. In BlueStacks: Settings > Advanced > enable Android Debug Bridge.")
-        return devices[0]
+        return devices[0] if devices else None
 
     def screenshot(self):
         png = self._run("exec-out", "screencap", "-p").stdout
+        if not png:  # e.g. BlueStacks closing or restarting; the main loop retries
+            raise RuntimeError("screencap returned nothing")
         img = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
         if img is None:
             raise RuntimeError("screencap returned no image")

@@ -180,13 +180,20 @@ These work with both `bird_tapper.py` and `bird_tapper_tray.pyw`:
 
 ## Troubleshooting
 
-**`No ADB device found`**
-BlueStacks isn't running, or ADB is off. Start BlueStacks and check step 4. Then run
-`py bird_tapper.py --once --dry-run` again.
+**It says `Waiting for BlueStacks to start...`**
+Normal if you started it before BlueStacks finished loading. It waits up to 5 minutes and
+then carries on by itself.
 
-**`BlueStacks is blocking ADB commands (taps won't work)`**
+**`BlueStacks not found over ADB`**
+BlueStacks wasn't running within those 5 minutes, or ADB is off. Start BlueStacks, check
+step 4, then run `py bird_tapper.py --once --dry-run` again.
+
+**`BlueStacks is running but not accepting ADB commands`**
 BlueStacks still allows screenshots with ADB off, but blocks taps. Turn on
-**Settings → Advanced → Android Debug Bridge (ADB)**, save, and restart BlueStacks.
+**Settings → Advanced → Android Debug Bridge (ADB)**, save, and restart BlueStacks. If it's
+already on, restart BlueStacks anyway. If you also use another copy of adb (e.g. Android
+platform-tools), close anything using it: different adb versions shut each other's server
+down.
 
 **`Could not find adb`**
 BlueStacks is installed somewhere other than `C:\Program Files\BlueStacks_nxt`. Point the
