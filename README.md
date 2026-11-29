@@ -16,6 +16,13 @@ position and press length are randomised so the taps don't look robotic.
 
 Runs on **Windows 10/11** with **BlueStacks 5**.
 
+**What's new (2026-11-28):** a hat bird is no longer mistaken for gold at the moment of
+tapping (and any reward popup that opens after a "gold" tap is closed instead of blocking
+every later tap); BlueStacks is found again if it comes back under a different ADB
+address; screenshots in `hat_birds/` and `near_misses/` are now small crops and each
+folder keeps only the newest 200; errors are written to the log with full details;
+new `--verbose` option.
+
 ---
 
 ## 1. Install Python
@@ -32,7 +39,8 @@ When it finishes, **close PowerShell and open a new one** so it picks up Python.
 py --version
 ```
 
-You should see something like `Python 3.12.x`.
+You should see something like `Python 3.12.x`. Any Python 3.11 or newer works; if you
+already have one, skip the install.
 
 > **"winget is not recognized"?** Download Python from https://www.python.org/downloads/
 > instead, run the installer, and leave **"Use admin privileges when installing py.exe"**
@@ -83,6 +91,9 @@ has to use the same one. Open BlueStacks, click the **gear icon (Settings)**, th
 1. **Display** tab:
    - **Display resolution:** `1600 x 900`
    - **Pixel density:** `240 DPI`
+
+   The game runs in portrait, so the screenshots the script works on are 900 wide by
+   1600 tall. At any other size it logs `WARNING: screen is ...` on startup.
 2. **Advanced** tab: turn on **Android Debug Bridge (ADB)**.
 3. Click **Save changes**. Restart BlueStacks if it asks.
 
@@ -120,7 +131,8 @@ don't see it, click the **^** arrow there to show hidden icons.
 - **Right-click** it for **Pause**, **Open log** and **Quit**.
 - A Windows notification pops up for each hat bird, when the daily limits are reached
   (it then shuts itself off), and if BlueStacks disconnects.
-- Only one copy can run. Running the command again while it's open does nothing.
+- Only one copy can run (tray or console). Running the command again while it's open
+  does nothing; `--dry-run` is still allowed alongside it.
 
 **To stop it:** right-click the tray icon → **Quit**.
 
@@ -158,14 +170,15 @@ These work with both `bird_tapper.py` and `bird_tapper_tray.pyw`:
 | `--tophat N` | `10` | Top-hat birds to tap per day |
 | `--wizard N` | `5` | Wizard birds to tap per day |
 | `--idle-stop N` | `20` | Stop after N minutes with no hat bird seen (`0` = never). Hat birds normally turn up every 1–6 minutes until the day's limits are hit. Paused time doesn't count. |
-| `--hours 9-23` | always | Only run between these hours (`22-6` wraps past midnight) |
+| `--hours 9-23` | always | Only run between these hours (`22-6` wraps past midnight; `9-9` means always) |
 | `--interval 4-9` | `4-9` | Random seconds between scans |
 | `--reaction 0.4-2.5` | `0.4-2.5` | Random delay before tapping a bird it found |
 | `--threshold 0.77` | `0.77` | How closely something must match a bird to be tapped (0 to 1) |
 | `--popup-delay 1.2-2.5` | `1.2-2.5` | Random seconds to wait before closing a hat bird's popup |
 | `--dry-run` | off | Detect and log, but never tap |
 | `--once` | off | Scan once and exit |
-| `--serial ID` | first device | Which BlueStacks instance to use, if several are running |
+| `--verbose` | off | Also log every scan: best score, which template matched, and the hat-colour ratios behind the type decision. Handy when a bird is missed or misnamed. |
+| `--serial ID` | first device | Which BlueStacks instance to use, if several are running. Without it, the script also switches to the new address if BlueStacks restarts under a different one. |
 
 `py bird_tapper.py --help` lists them all.
 
@@ -175,8 +188,8 @@ These work with both `bird_tapper.py` and `bird_tapper_tray.pyw`:
 |---|---|
 | `counts.json` | Today's counts per bird type. Resets at midnight (your PC's clock). Delete it to reset by hand. |
 | `bird_tapper.log` | Everything it did, with times. The tray menu's **Open log** opens it. |
-| `near_misses/` | Screenshots where something *almost* matched a bird (score 0.72–0.77) but wasn't tapped. |
-| `hat_birds/` | A screenshot of every hat bird it tapped, named by what it decided (`..._tophat.png` or `..._wizard.png`). |
+| `near_misses/` | Crops (bird ± 150 px) where something *almost* matched a bird, scoring within 0.08 below the threshold (0.69–0.77 at the default), but wasn't tapped. Only the newest 200 are kept. |
+| `hat_birds/` | A crop of every hat bird it spotted, saved the moment it was first seen (before the tap, so misfires leave evidence too), named by what it decided (`..._tophat.png` or `..._wizard.png`). Only the newest 200 are kept. |
 
 ## Troubleshooting
 
@@ -221,8 +234,11 @@ by editing `counts.json` in Notepad while the script is stopped.
 
 **The tray app stopped by itself**
 It stops when the daily limits are reached, after 20 minutes without a hat bird
-(`--idle-stop`), or on an error such as BlueStacks closing. The last lines of
-`bird_tapper.log` say why. If it stops too early, raise the timer, e.g. `--idle-stop 30`.
+(`--idle-stop`), or on an unexpected error. BlueStacks closing or restarting does *not*
+stop it: it keeps retrying (the idle timer is paused meanwhile) and reconnects, even if
+BlueStacks comes back under a different ADB address. The last lines of `bird_tapper.log`
+say why it stopped, with the full error details. If it stops too early, raise the timer,
+e.g. `--idle-stop 30`.
 
 **Extra bird icons in the tray**
 Those are left behind when the script is force-closed (e.g. from Task Manager) and can't
@@ -242,7 +258,10 @@ but no tool can guarantee a game won't notice automated play. Use it at your own
    copies since birds face either way. Hat pictures are trimmed to just the body, so all
    bird types are found the same way.
 4. The type is decided by the strip just above the bird: mostly blue-purple means wizard,
-   near-black means top hat, nothing means gold.
+   near-black means top hat, nothing means gold. The bird is looked at twice (once when
+   found, once after the reaction delay); if it hasn't moved, the first look decides, as
+   the second often catches sparkles or the bird mid-hop. If a reward popup opens after
+   a tap it thought was gold, it closes it and counts the bird by its first look.
 5. The coin bar, menu buttons and icon columns are ignored, so gold UI like the trophy is
    never tapped.
 6. It never taps a bird while any popup or menu with a red X (`ui/close_button.png`) is

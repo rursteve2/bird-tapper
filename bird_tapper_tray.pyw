@@ -3,9 +3,9 @@ Windows notifications for hat birds. Takes the same options, e.g.
 
     pythonw bird_tapper_tray.pyw --tophat 10 --wizard 5
 """
-import ctypes
 import os
 import threading
+import traceback
 
 import pystray
 from PIL import Image
@@ -20,16 +20,9 @@ def progress_text(counts, limits):
     return f"{hats} · Gold {counts.get('gold', 0)}"
 
 
-def already_running():
-    """Hold a named Windows mutex for the life of the process; a second copy finds it taken."""
-    global _mutex
-    _mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "BirdTapperTray")
-    return ctypes.windll.kernel32.GetLastError() == 183  # ERROR_ALREADY_EXISTS
-
-
 def main():
-    if already_running():
-        return  # one tray icon only; the running copy keeps going
+    if bt.already_running():
+        return  # one copy only (tray or console); the running copy keeps going
     args = bt.build_parser().parse_args()
     stop, paused = threading.Event(), threading.Event()
     icon_img = Image.open(os.path.join(bt.TEMPLATE_DIR, "gold.png"))
@@ -71,17 +64,25 @@ def main():
             icon.notify("Reconnected to BlueStacks.", "Bird Tapper")
 
     def worker(icon):
-        icon.visible = True
         try:
             bt.run(args, stop, paused, on_event)
-        except BaseException as e:  # includes sys.exit() from setup errors
+        except SystemExit as e:  # setup errors use sys.exit() with a readable message
             bt.log(f"Stopped: {e}")
             icon.notify(f"Stopped: {e}", "Bird Tapper")
-        # Leave the final notification up briefly before removing the icon.
-        stop.wait(8)
-        icon.stop()
+        except BaseException as e:
+            bt.log(f"Stopped: {e}\n{traceback.format_exc()}")
+            icon.notify(f"Stopped: {e}", "Bird Tapper")
+        # Leave the final notification up briefly before removing the icon. If Quit was
+        # chosen meanwhile, quit_app has already stopped the icon.
+        if not stop.wait(8):
+            icon.stop()
 
-    icon.run(setup=worker)
+    def setup(icon):
+        icon.visible = True
+        # A daemon thread so Quit doesn't wait up to 20 s for an adb call to finish.
+        threading.Thread(target=worker, args=(icon,), daemon=True).start()
+
+    icon.run(setup=setup)
 
 
 if __name__ == "__main__":

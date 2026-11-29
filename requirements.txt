@@ -1,4 +1,4 @@
-opencv-python-headless
-numpy
-pystray
-pillow
+opencv-python-headless>=4.8,<6
+numpy>=1.26,<3
+pystray>=0.19,<1
+pillow>=10,<13
